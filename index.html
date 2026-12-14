@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나의 스케줄 달력</title>
+<style>
+  body { font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  button { padding: 8px 12px; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .week { text-align: center; font-weight: bold; padding: 6px 0; }
+  .day { min-height: 70px; border: 1px solid #ddd; border-radius: 6px; padding: 4px; background: #fff; color: #222; text-align: left; display: flex; flex-direction: column; overflow: hidden; }
+  .today { border: 2px solid #4a7dff; }
+  .sun { color: #d33; }
+  .sat { color: #36c; }
+  .event { font-size: 11px; background: #eef2ff; color: #222; border-radius: 4px; margin-top: 2px; padding: 1px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  dialog { width: 80%; max-width: 320px; border: 1px solid #ccc; border-radius: 10px; }
+  li { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; }
+  input { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev" aria-label="이전 달">◀</button>
+  <h2 id="title"></h2>
+  <button id="next" aria-label="다음 달">▶</button>
+</header>
+<div class="grid" id="calendar"></div>
+
+<dialog id="dialog">
+  <h3 id="dateLabel"></h3>
+  <ul id="list"></ul>
+  <form id="form">
+    <input id="text" placeholder="일정 입력" required>
+    <button>추가</button>
+    <button type="button" id="close">닫기</button>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'my-schedule';
+let events = {};
+try { events = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+let view = new Date();
+view.setDate(1);
+let selected = '';
+
+const toKey = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(events)); }
+  catch (e) { alert('이 브라우저에서는 일정이 저장되지 않아요.'); }
+}
+
+function make(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+function render() {
+  const y = view.getFullYear(), m = view.getMonth();
+  $('title').textContent = `${y}년 ${m + 1}월`;
+  const cal = $('calendar');
+  cal.innerHTML = '';
+  ['일','월','화','수','목','금','토'].forEach((w, i) =>
+    cal.append(make('div', 'week' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''), w)));
+
+  const first = new Date(y, m, 1).getDay();
+  const last = new Date(y, m + 1, 0).getDate();
+  for (let i = 0; i < first; i++) cal.append(document.createElement('div'));
+
+  const now = new Date();
+  const today = toKey(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let d = 1; d <= last; d++) {
+    const key = toKey(y, m, d);
+    const cell = make('button', 'day' + (key === today ? ' today' : ''), '');
+    const dow = (first + d - 1) % 7;
+    cell.append(make('span', dow === 0 ? 'sun' : dow === 6 ? 'sat' : '', d));
+    (events[key] || []).forEach(t => cell.append(make('span', 'event', t)));
+    cell.onclick = () => openDay(key);
+    cal.append(cell);
+  }
+}
+
+function openDay(key) {
+  selected = key;
+  $('dateLabel').textContent = key;
+  renderList();
+  $('dialog').showModal();
+}
+
+function renderList() {
+  $('list').innerHTML = '';
+  (events[selected] || []).forEach((t, i) => {
+    const li = make('li', '', '');
+    const del = make('button', '', '삭제');
+    del.onclick = () => {
+      events[selected].splice(i, 1);
+      save(); renderList(); render();
+    };
+    li.append(make('span', '', t), del);
+    $('list').append(li);
+  });
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (!text) return;
+  (events[selected] ||= []).push(text);
+  $('text').value = '';
+  save(); renderList(); render();
+};
+$('close').onclick = () => $('dialog').close();
+$('prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+$('next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+render();
+</script>
+</body>
+</html>
